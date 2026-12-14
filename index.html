@@ -74,7 +74,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
   <div class="players" id="player-list"></div>
   <div class="actions">
     <button class="add" id="add-player" type="button">＋ 新增玩家</button>
-    <button id="reset" type="button">全部清空</button>
+    <button id="reset" type="button">重新開局</button>
   </div>
 </section>
 
@@ -116,14 +116,11 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
 <script>
 (function(){
   var KEY='chip-settle-v1';
-  var SAMPLE={cash:300,chips:3000,sample:true,players:[
-    {id:1,name:'小明',buy:300,end:5000},
-    {id:2,name:'阿華',buy:300,end:3500},
-    {id:3,name:'小美',buy:300,end:2500},
-    {id:4,name:'大雄',buy:300,end:1000}]};
+  var NAMES=['展','達哥','竹','老狗','麥克'];
+  function defaults(cash,startId){return NAMES.map(function(n,i){return {id:startId+i,name:n,buy:cash,end:''}})}
   var state;
   try{state=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  if(!state||!Array.isArray(state.players))state=JSON.parse(JSON.stringify(SAMPLE));
+  if(!state||!Array.isArray(state.players)||state.sample)state={cash:300,chips:3000,sample:false,players:defaults(300,1)};
   var nextId=state.players.reduce(function(m,p){return Math.max(m,p.id)},0)+1;
 
   function $(id){return document.getElementById(id)}
@@ -198,6 +195,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
       var cents=Math.round(net*100);
       pill.className='pill'+(cents>0?' win':cents<0?' lose':'');
       pill.textContent=cents>0?'贏 '+signed(net):cents<0?'輸 '+signed(net):'打平 0';
+      if(p.end===''||p.end==null){pill.className='pill';pill.textContent='未填籌碼'}
     });
     var should=rate>0?tBuy/rate:0;
     $('t-buy').textContent=fmt(tBuy);
@@ -215,6 +213,11 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
       check.className='check bad';
       check.textContent=rate<=0?'兌換比例尚未設定。':'還沒有玩家，請按「新增玩家」。';
       empty.hidden=false;empty.textContent='輸入資料後會顯示轉帳方式。';
+    }else if(state.players.some(function(p){return p.end===''||p.end==null})){
+      var blank=state.players.filter(function(p){return p.end===''||p.end==null}).length;
+      check.className='check bad';
+      check.textContent='還有 '+blank+' 位玩家沒填最後籌碼。';
+      empty.hidden=false;empty.textContent='全部填完後，這裡會列出誰該付多少給誰。';
     }else if(!balanced){
       check.className='check bad';
       check.textContent='籌碼對不上：實際比應有的'+(diff>0?'多 ':'少 ')+fmt(Math.abs(diff))+' 籌碼（相當於 '+fmt(Math.abs(diff*rate))+' 現金）。請檢查買入金額或籌碼數。';
@@ -248,8 +251,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
     var el=$('p-'+p.id+'-name');if(el)el.focus();
   });
   $('reset').addEventListener('click',function(){
-    state.sample=false;state.players=[];
-    for(var i=0;i<2;i++)state.players.push({id:nextId++,name:'',buy:state.cash,end:''});
+    state.sample=false;state.players=defaults(state.cash,nextId);nextId+=NAMES.length;
     renderPlayers();calc();
   });
   $('copy').addEventListener('click',function(){
