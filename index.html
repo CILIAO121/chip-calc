@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>籌碼結算計算機</title>
+<meta name="claude:search" content="多人籌碼換現金的結算計算機。設定現金與籌碼的兌換比例，輸入每位玩家的買入現金和最後籌碼，立即算出每人可換回多少現金、輸贏多少，以及誰該付錢給誰。適合手機使用的簡潔表單頁面，也可稱為牌局結帳、德州撲克結算、麻將籌碼換算工具。">
+<style>
+/* 版面：單欄、手機優先；上方設定比例，中間玩家卡片，下方總結與轉帳 */
+:root{--bg:#f3f5f2;--card:#ffffff;--ink:#17211c;--muted:#5d6b63;--line:#d6dcd7;--accent:#0f6b4f;--accent-ink:#ffffff;--win:#0b7a45;--win-bg:#dff3e7;--lose:#b3261e;--lose-bg:#fbe4e2;--warn:#8a5a00;--warn-bg:#fdf0cf;
+--font:"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111714;--card:#1a221e;--ink:#e8eee9;--muted:#9aa89f;--line:#2f3a34;--accent:#3fb98c;--accent-ink:#06231a;--win:#6fdc9f;--win-bg:#153826;--lose:#ff9a90;--lose-bg:#45201d;--warn:#f3c969;--warn-bg:#3d3113}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111714;--card:#1a221e;--ink:#e8eee9;--muted:#9aa89f;--line:#2f3a34;--accent:#3fb98c;--accent-ink:#06231a;--win:#6fdc9f;--win-bg:#153826;--lose:#ff9a90;--lose-bg:#45201d;--warn:#f3c969;--warn-bg:#3d3113}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.5;font-variant-numeric:tabular-nums}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:22px;margin:0;text-wrap:balance}
+h2{font-size:15px;margin:0;color:var(--muted);font-weight:600;letter-spacing:.04em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0;flex:1}
+input{font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>籌碼結算計算機</h1>
+</header>
+
+<style>
+.rate{display:flex;flex-direction:column;gap:10px}
+.rate-row{display:flex;gap:10px;align-items:flex-end}
+.rate-row .eq{padding-bottom:10px;color:var(--muted)}
+.rate-note{font-size:14px;color:var(--muted);margin:0}
+</style>
+<section class="card rate" aria-labelledby="rate-h">
+  <h2 id="rate-h">兌換比例</h2>
+  <div class="rate-row">
+    <label for="rate-cash">現金<input id="rate-cash" type="number" inputmode="decimal" min="0" step="any" value="300"></label>
+    <span class="eq">＝</span>
+    <label for="rate-chips">籌碼<input id="rate-chips" type="number" inputmode="decimal" min="0" step="any" value="3000"></label>
+  </div>
+  <p class="rate-note" id="rate-note"></p>
+</section>
+
+<style>
+.players{display:flex;flex-direction:column;gap:10px}
+.players-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sample{font-size:12px;color:var(--warn);background:var(--warn-bg);border-radius:999px;padding:2px 10px}
+.player{display:flex;flex-direction:column;gap:10px}
+.p-top{display:flex;gap:8px;align-items:center}
+.p-top input{font-weight:600}
+.p-del{padding:8px 12px;color:var(--muted);flex:none}
+.p-fields{display:flex;gap:10px}
+.p-result{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:10px}
+.p-cash{font-size:14px;color:var(--muted)}
+.p-cash b{font-size:20px;color:var(--ink);margin-left:4px}
+.pill{font-size:14px;font-weight:600;border-radius:999px;padding:3px 12px;background:var(--bg);color:var(--muted)}
+.pill.win{background:var(--win-bg);color:var(--win)}
+.pill.lose{background:var(--lose-bg);color:var(--lose)}
+.add{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.actions{display:flex;gap:10px}
+.actions button{flex:1}
+</style>
+<section class="players" aria-labelledby="players-h">
+  <div class="players-head">
+    <h2 id="players-h">玩家</h2>
+    <span class="sample" id="sample-tag" hidden>範例資料，可直接修改</span>
+  </div>
+  <div class="players" id="player-list"></div>
+  <div class="actions">
+    <button class="add" id="add-player" type="button">＋ 新增玩家</button>
+    <button id="reset" type="button">全部清空</button>
+  </div>
+</section>
+
+<style>
+.sum{display:flex;flex-direction:column;gap:10px}
+.sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sum-grid div{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--muted)}
+.sum-grid b{display:block;font-size:18px;color:var(--ink)}
+.check{font-size:14px;border-radius:8px;padding:8px 10px;margin:0}
+.check.ok{background:var(--win-bg);color:var(--win)}
+.check.bad{background:var(--warn-bg);color:var(--warn)}
+.pay{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pay li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
+.pay li:last-child{border-bottom:0}
+.pay b{white-space:nowrap}
+.empty{color:var(--muted);font-size:14px;margin:0}
+#copy-out{font-size:14px;min-height:120px;resize:vertical;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+</style>
+<section class="card sum" aria-labelledby="sum-h">
+  <h2 id="sum-h">總結</h2>
+  <div class="sum-grid">
+    <div>總買入現金<b id="t-buy"></b></div>
+    <div>場上應有籌碼<b id="t-chips-should"></b></div>
+    <div>實際籌碼合計<b id="t-chips"></b></div>
+    <div>應換回現金合計<b id="t-out"></b></div>
+  </div>
+  <p class="check" id="check"></p>
+</section>
+
+<section class="card sum" aria-labelledby="pay-h">
+  <h2 id="pay-h">誰付給誰</h2>
+  <ul class="pay" id="pay-list"></ul>
+  <p class="empty" id="pay-empty" hidden></p>
+  <button id="copy" type="button">複製結算結果</button>
+  <textarea id="copy-out" readonly hidden aria-label="結算結果文字"></textarea>
+</section>
+
+</main>
+<script>
+(function(){
+  var KEY='chip-settle-v1';
+  var SAMPLE={cash:300,chips:3000,sample:true,players:[
+    {id:1,name:'小明',buy:300,end:5000},
+    {id:2,name:'阿華',buy:300,end:3500},
+    {id:3,name:'小美',buy:300,end:2500},
+    {id:4,name:'大雄',buy:300,end:1000}]};
+  var state;
+  try{state=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(!state||!Array.isArray(state.players))state=JSON.parse(JSON.stringify(SAMPLE));
+  var nextId=state.players.reduce(function(m,p){return Math.max(m,p.id)},0)+1;
+
+  function $(id){return document.getElementById(id)}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+  function num(v){var n=parseFloat(v);return isFinite(n)?n:0}
+  function fmt(n){return (Math.round(n*100)/100).toLocaleString('zh-TW',{maximumFractionDigits:2})}
+  function signed(n){return (n>0?'+':n<0?'−':'')+fmt(Math.abs(n))}
+  function perChip(){return state.chips>0?state.cash/state.chips:0}
+  function pname(p,i){return (p.name||'').trim()||('玩家'+(i+1))}
+  function touched(){if(state.sample){state.sample=false;$('sample-tag').hidden=true}}
+
+  function field(labelText,id,value,key,p){
+    var l=document.createElement('label');l.htmlFor=id;l.textContent=labelText;
+    var i=document.createElement('input');i.id=id;i.type='number';i.inputMode='decimal';i.min='0';i.step='any';
+    i.value=value===''||value==null?'':value;
+    i.addEventListener('input',function(){p[key]=i.value===''?'':num(i.value);touched();calc()});
+    l.appendChild(i);return l;
+  }
+
+  function renderPlayers(){
+    var list=$('player-list');list.textContent='';
+    state.players.forEach(function(p,idx){
+      var card=document.createElement('div');card.className='card player';
+      var top=document.createElement('div');top.className='p-top';
+      var name=document.createElement('input');name.id='p-'+p.id+'-name';name.type='text';name.value=p.name||'';
+      name.placeholder='玩家'+(idx+1);name.setAttribute('aria-label','玩家名稱');
+      name.addEventListener('input',function(){p.name=name.value;touched();calc()});
+      var del=document.createElement('button');del.type='button';del.className='p-del';del.textContent='刪除';
+      del.setAttribute('aria-label','刪除這位玩家');
+      del.addEventListener('click',function(){
+        state.players=state.players.filter(function(x){return x!==p});touched();renderPlayers();calc()});
+      top.appendChild(name);top.appendChild(del);
+      var f=document.createElement('div');f.className='p-fields';
+      f.appendChild(field('買入現金（合計）','p-'+p.id+'-buy',p.buy,'buy',p));
+      f.appendChild(field('最後籌碼','p-'+p.id+'-end',p.end,'end',p));
+      var r=document.createElement('div');r.className='p-result';
+      var c=document.createElement('span');c.className='p-cash';c.textContent='可換現金';
+      var b=document.createElement('b');b.id='p-'+p.id+'-out';c.appendChild(b);
+      var pill=document.createElement('span');pill.className='pill';pill.id='p-'+p.id+'-net';
+      r.appendChild(c);r.appendChild(pill);
+      card.appendChild(top);card.appendChild(f);card.appendChild(r);list.appendChild(card);
+    });
+    $('sample-tag').hidden=!state.sample;
+  }
+
+  function settle(rows){
+    var debt=[],cred=[];
+    rows.forEach(function(r){var c=Math.round(r.net*100);
+      if(c<0)debt.push({n:r.name,v:-c});else if(c>0)cred.push({n:r.name,v:c})});
+    debt.sort(function(a,b){return b.v-a.v});cred.sort(function(a,b){return b.v-a.v});
+    var out=[],i=0,j=0;
+    while(i<debt.length&&j<cred.length){
+      var m=Math.min(debt[i].v,cred[j].v);
+      out.push({from:debt[i].n,to:cred[j].n,amt:m/100});
+      debt[i].v-=m;cred[j].v-=m;if(!debt[i].v)i++;if(!cred[j].v)j++;
+    }
+    return out;
+  }
+
+  var lastText='';
+  function calc(){
+    var rate=perChip();
+    $('rate-note').textContent=rate>0
+      ?'1 籌碼 ＝ '+fmt(rate)+' 現金（1 現金 ＝ '+fmt(state.chips/state.cash)+' 籌碼）'
+      :'請輸入大於 0 的現金與籌碼數量。';
+    var tBuy=0,tChips=0,tOut=0,rows=[];
+    state.players.forEach(function(p,i){
+      var buy=num(p.buy),end=num(p.end),out=end*rate,net=out-buy;
+      tBuy+=buy;tChips+=end;tOut+=out;rows.push({name:pname(p,i),buy:buy,end:end,out:out,net:net});
+      $('p-'+p.id+'-out').textContent=fmt(out);
+      var pill=$('p-'+p.id+'-net');
+      var cents=Math.round(net*100);
+      pill.className='pill'+(cents>0?' win':cents<0?' lose':'');
+      pill.textContent=cents>0?'贏 '+signed(net):cents<0?'輸 '+signed(net):'打平 0';
+    });
+    var should=rate>0?tBuy/rate:0;
+    $('t-buy').textContent=fmt(tBuy);
+    $('t-chips-should').textContent=fmt(should);
+    $('t-chips').textContent=fmt(tChips);
+    $('t-out').textContent=fmt(tOut);
+
+    var diff=tChips-should,balanced=Math.abs(tOut-tBuy)<0.005;
+    var check=$('check'),list=$('pay-list'),empty=$('pay-empty');
+    list.textContent='';empty.hidden=true;
+    var lines=['籌碼結算（'+fmt(state.cash)+' 現金＝'+fmt(state.chips)+' 籌碼）'];
+    rows.forEach(function(r){lines.push(r.name+'：籌碼 '+fmt(r.end)+' → 現金 '+fmt(r.out)+'（'+signed(r.net)+'）')});
+
+    if(!state.players.length||rate<=0){
+      check.className='check bad';
+      check.textContent=rate<=0?'兌換比例尚未設定。':'還沒有玩家，請按「新增玩家」。';
+      empty.hidden=false;empty.textContent='輸入資料後會顯示轉帳方式。';
+    }else if(!balanced){
+      check.className='check bad';
+      check.textContent='籌碼對不上：實際比應有的'+(diff>0?'多 ':'少 ')+fmt(Math.abs(diff))+' 籌碼（相當於 '+fmt(Math.abs(diff*rate))+' 現金）。請檢查買入金額或籌碼數。';
+      empty.hidden=false;empty.textContent='籌碼總數對上後，這裡會列出誰該付多少給誰。';
+      lines.push('注意：籌碼總數'+(diff>0?'多 ':'少 ')+fmt(Math.abs(diff)));
+    }else{
+      check.className='check ok';check.textContent='籌碼總數正確，帳目平衡。';
+      var pays=settle(rows);
+      if(!pays.length){empty.hidden=false;empty.textContent='大家都打平，不需要轉帳。'}
+      else{lines.push('—— 轉帳 ——')}
+      pays.forEach(function(t){
+        var li=document.createElement('li');
+        var s=document.createElement('span');s.textContent=t.from+' 付給 '+t.to;
+        var b=document.createElement('b');b.textContent=fmt(t.amt);
+        li.appendChild(s);li.appendChild(b);list.appendChild(li);
+        lines.push(t.from+' 付給 '+t.to+' '+fmt(t.amt));
+      });
+    }
+    lastText=lines.join('\n');
+    if(!$('copy-out').hidden)$('copy-out').value=lastText;
+    save();
+  }
+
+  $('rate-cash').value=state.cash;$('rate-chips').value=state.chips;
+  $('rate-cash').addEventListener('input',function(e){state.cash=num(e.target.value);calc()});
+  $('rate-chips').addEventListener('input',function(e){state.chips=num(e.target.value);calc()});
+  $('add-player').addEventListener('click',function(){
+    touched();
+    var p={id:nextId++,name:'',buy:state.cash,end:''};state.players.push(p);
+    renderPlayers();calc();
+    var el=$('p-'+p.id+'-name');if(el)el.focus();
+  });
+  $('reset').addEventListener('click',function(){
+    state.sample=false;state.players=[];
+    for(var i=0;i<2;i++)state.players.push({id:nextId++,name:'',buy:state.cash,end:''});
+    renderPlayers();calc();
+  });
+  $('copy').addEventListener('click',function(){
+    var btn=$('copy');
+    function fallback(){var t=$('copy-out');t.hidden=false;t.value=lastText;t.focus();t.select();btn.textContent='請長按下方文字複製'}
+    try{
+      navigator.clipboard.writeText(lastText).then(function(){
+        btn.textContent='已複製';setTimeout(function(){btn.textContent='複製結算結果'},1500);
+      },fallback);
+    }catch(e){fallback()}
+  });
+
+  renderPlayers();calc();
+})();
+</script>
+</body>
+</html>
