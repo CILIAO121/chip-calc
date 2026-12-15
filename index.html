@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>籌碼結算計算機</title>
-<meta name="claude:search" content="多人籌碼換現金的結算計算機。設定現金與籌碼的兌換比例，輸入每位玩家的買入現金和最後籌碼，立即算出每人可換回多少現金、輸贏多少，以及誰該付錢給誰。適合手機使用的簡潔表單頁面，也可稱為牌局結帳、德州撲克結算、麻將籌碼換算工具。">
+<meta name="claude:search" content="多人籌碼換現金的結算計算機，可儲存每天的歷史紀錄並查看每位玩家的累計輸贏統計。設定現金與籌碼的兌換比例，輸入每位玩家的買入現金和最後籌碼，立即算出每人可換回多少現金、輸贏多少，以及誰該付錢給誰。適合手機使用的簡潔表單頁面，也可稱為牌局結帳、德州撲克結算、麻將籌碼換算工具。">
 <style>
 /* 版面：單欄、手機優先；上方設定比例，中間玩家卡片，下方總結與轉帳 */
 :root{--bg:#f3f5f2;--card:#ffffff;--ink:#17211c;--muted:#5d6b63;--line:#d6dcd7;--accent:#0f6b4f;--accent-ink:#ffffff;--win:#0b7a45;--win-bg:#dff3e7;--lose:#b3261e;--lose-bg:#fbe4e2;--warn:#8a5a00;--warn-bg:#fdf0cf;
@@ -21,6 +21,14 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute
 input{font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
 button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px}
 input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+button:disabled{opacity:.5;cursor:not-allowed}
+.n{font-weight:600}.n.win{color:var(--win)}.n.lose{color:var(--lose)}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -30,6 +38,20 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
 <header>
   <h1>籌碼結算計算機</h1>
 </header>
+
+<style>
+.tabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--muted);padding:8px 6px;font-weight:600}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.view{display:flex;flex-direction:column;gap:16px}
+</style>
+<nav class="tabs" role="tablist" aria-label="頁面">
+  <button type="button" role="tab" id="tab-calc" data-view="calc" aria-selected="true">結算</button>
+  <button type="button" role="tab" id="tab-history" data-view="history" aria-selected="false">歷史紀錄</button>
+  <button type="button" role="tab" id="tab-stats" data-view="stats" aria-selected="false">統計</button>
+</nav>
+
+<div class="view" id="view-calc">
 
 <style>
 .rate{display:flex;flex-direction:column;gap:10px}
@@ -91,7 +113,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
 .pay li:last-child{border-bottom:0}
 .pay b{white-space:nowrap}
 .empty{color:var(--muted);font-size:14px;margin:0}
-#copy-out{font-size:14px;min-height:120px;resize:vertical;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+#copy-out,#bk-text{font-size:14px;min-height:120px;resize:vertical;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
 </style>
 <section class="card sum" aria-labelledby="sum-h">
   <h2 id="sum-h">總結</h2>
@@ -111,6 +133,96 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
   <button id="copy" type="button">複製結算結果</button>
   <textarea id="copy-out" readonly hidden aria-label="結算結果文字"></textarea>
 </section>
+
+<style>
+.save-row{display:flex;gap:10px;align-items:flex-end}
+.save-row button{flex:1}
+</style>
+<section class="card sum" aria-labelledby="save-h">
+  <h2 id="save-h">存入歷史紀錄</h2>
+  <div class="save-row">
+    <label for="save-date">日期<input id="save-date" type="date"></label>
+    <button id="save-day" type="button" class="add" disabled>儲存到歷史紀錄</button>
+  </div>
+  <p class="empty" id="save-hint">所有玩家填完、籌碼總數對上後才能儲存。</p>
+  <p class="empty" id="save-msg" hidden></p>
+</section>
+</div>
+
+<style>
+.hist{display:flex;flex-direction:column;gap:8px}
+.hist-item{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.hist-item summary{cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.hist-meta{font-size:13px;color:var(--muted)}
+.hist-item[open] summary{margin-bottom:6px}
+.who{display:flex;flex-wrap:wrap;gap:6px}
+.who button{padding:6px 14px;border-radius:999px;font-size:14px}
+.who button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.hist-del{font-size:14px;color:var(--lose);padding:6px 10px;margin-top:6px}
+</style>
+<div class="view" id="view-history" hidden>
+  <section class="card sum" aria-labelledby="hist-h">
+    <h2 id="hist-h">歷史紀錄</h2>
+    <p class="empty" id="hist-empty">還沒有紀錄。在「結算」頁算完後，按「儲存到歷史紀錄」。</p>
+    <div class="who" id="who-history" hidden></div>
+    <div class="hist" id="hist-list"></div>
+    <div class="tbl-wrap" id="hist-person" hidden><table>
+      <thead><tr><th>日期</th><th>買入</th><th>最後籌碼</th><th>輸贏</th></tr></thead>
+      <tbody id="hist-person-rows"></tbody>
+    </table></div>
+  </section>
+  <section class="card sum" aria-labelledby="bk-h">
+    <h2 id="bk-h">備份</h2>
+    <p class="empty">紀錄只存在這支手機的這個瀏覽器裡，清除瀏覽器資料就會消失。建議定期複製備份；換手機時用「匯入備份」搬過去。</p>
+    <div class="actions">
+      <button id="bk-copy" type="button">複製備份文字</button>
+      <button id="bk-import" type="button">匯入備份</button>
+    </div>
+    <textarea id="bk-text" hidden aria-label="備份文字" placeholder="把備份文字貼在這裡"></textarea>
+    <p class="empty" id="bk-msg" hidden></p>
+  </section>
+</div>
+
+<div class="view" id="view-stats" hidden>
+  <section class="card sum" aria-labelledby="st-h">
+    <h2 id="st-h">累計統計</h2>
+    <p class="empty" id="stats-empty">還沒有紀錄，存入第一筆後這裡會顯示統計。</p>
+    <div class="sum" id="stats-body" hidden>
+      <div class="who" id="who-stats"></div>
+      <div class="sum" id="stats-person" hidden>
+        <div class="sum-grid">
+          <div>場次<b id="sp-games"></b></div>
+          <div>勝率<b id="sp-rate"></b></div>
+          <div>總輸贏<b id="sp-total"></b></div>
+          <div>平均每場<b id="sp-avg"></b></div>
+          <div>單場最大贏<b id="sp-best"></b></div>
+          <div>單場最大輸<b id="sp-worst"></b></div>
+        </div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>日期</th><th>當場輸贏</th><th>累計</th></tr></thead>
+          <tbody id="sp-rows"></tbody>
+        </table></div>
+      </div>
+      <div class="sum" id="stats-all">
+        <div class="sum-grid">
+          <div>總場次<b id="st-games"></b></div>
+          <div>有紀錄的天數<b id="st-days"></b></div>
+        </div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>玩家</th><th>場次</th><th>總輸贏</th><th>平均</th><th>最大贏</th><th>最大輸</th></tr></thead>
+          <tbody id="stats-rows"></tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+  <section class="card sum" id="daily-card" aria-labelledby="daily-h" hidden>
+    <h2 id="daily-h">每日輸贏</h2>
+    <div class="tbl-wrap"><table>
+      <thead><tr id="daily-head"></tr></thead>
+      <tbody id="daily-rows"></tbody>
+    </table></div>
+  </section>
+</div>
 
 </main>
 <script>
@@ -180,7 +292,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
     return out;
   }
 
-  var lastText='';
+  var lastText='',lastRows=[];
   function calc(){
     var rate=perChip();
     $('rate-note').textContent=rate>0
@@ -237,6 +349,10 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
       });
     }
     lastText=lines.join('\n');
+    lastRows=rows;
+    var canSave=state.players.length>0&&rate>0&&balanced&&!state.players.some(function(p){return p.end===''||p.end==null});
+    var sb=$('save-day');sb.disabled=!canSave;sb.textContent='儲存到歷史紀錄';
+    $('save-hint').hidden=canSave;$('save-msg').hidden=true;
     if(!$('copy-out').hidden)$('copy-out').value=lastText;
     save();
   }
@@ -262,6 +378,150 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
         btn.textContent='已複製';setTimeout(function(){btn.textContent='複製結算結果'},1500);
       },fallback);
     }catch(e){fallback()}
+  });
+
+  var HKEY='chip-settle-history-v1',hist=[];
+  try{var h0=JSON.parse(localStorage.getItem(HKEY));if(Array.isArray(h0))hist=h0}catch(e){}
+  function saveHist(){try{localStorage.setItem(HKEY,JSON.stringify(hist));return true}catch(e){return false}}
+  function pad(n){return (n<10?'0':'')+n}
+  function today(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function netEl(n,tag){n=num(n);var c=Math.round(n*100);return el(tag||'span','n'+(c>0?' win':c<0?' lose':''),c===0?'0':signed(n))}
+  function sortedHist(){return hist.slice().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.id-a.id})}
+
+  var WKEY='chip-settle-who',who=null;
+  try{who=localStorage.getItem(WKEY)}catch(e){}
+  function names(){var seen=Object.create(null),out=[];
+    hist.forEach(function(r){r.players.forEach(function(p){if(!seen[p.name]){seen[p.name]=1;out.push(p.name)}})});return out}
+  function pickWho(){var ns=names();if(who!=='*'&&ns.indexOf(who)<0)who=ns.length?ns[0]:'*';return ns}
+  function renderWho(id,ns){
+    var box=$(id);box.textContent='';box.hidden=!ns.length;
+    ns.concat(['*']).forEach(function(n){
+      var b=el('button',null,n==='*'?'全部':n);b.type='button';b.setAttribute('aria-pressed',n===who?'true':'false');
+      b.addEventListener('click',function(){who=n;try{localStorage.setItem(WKEY,n)}catch(e){}renderHist();renderStats()});
+      box.appendChild(b);
+    });
+  }
+  function setNet(id,n){var e=$(id),c=Math.round(n*100);e.className='n'+(c>0?' win':c<0?' lose':'');e.textContent=c===0?'0':signed(n)}
+
+  function renderHist(){
+    var list=$('hist-list');list.textContent='';
+    $('hist-empty').hidden=hist.length>0;
+    var ns=pickWho();renderWho('who-history',ns);
+    var per=who!=='*'&&hist.length>0;
+    list.hidden=per;$('hist-person').hidden=!per;
+    var pr=$('hist-person-rows');pr.textContent='';
+    if(per)sortedHist().forEach(function(rec){rec.players.forEach(function(p){
+      if(p.name!==who)return;
+      var tr=el('tr');tr.appendChild(el('td',null,rec.date));tr.appendChild(el('td',null,fmt(num(p.buy))));
+      tr.appendChild(el('td',null,fmt(num(p.end))));tr.appendChild(netEl(p.net,'td'));pr.appendChild(tr);
+    })});
+    sortedHist().forEach(function(rec){
+      var d=el('details','hist-item'),s=el('summary');
+      s.appendChild(el('b',null,rec.date));
+      var top=rec.players.slice().sort(function(a,b){return num(b.net)-num(a.net)})[0];
+      s.appendChild(el('span','hist-meta',rec.players.length+' 人'+(top&&num(top.net)>0?'，'+top.name+' 贏最多':'')));
+      d.appendChild(s);
+      var ul=el('ul','pay');
+      rec.players.forEach(function(p){
+        var li=el('li');
+        li.appendChild(el('span',null,p.name+'　買入 '+fmt(num(p.buy))+'，籌碼 '+fmt(num(p.end))));
+        li.appendChild(netEl(p.net,'b'));ul.appendChild(li);
+      });
+      d.appendChild(ul);
+      d.appendChild(el('p','empty','比例：'+fmt(num(rec.cash))+' 現金＝'+fmt(num(rec.chips))+' 籌碼'));
+      var del=el('button','hist-del','刪除這筆紀錄');del.type='button';
+      del.addEventListener('click',function(){
+        if(del.dataset.sure){hist=hist.filter(function(x){return x!==rec});saveHist();renderHist()}
+        else{del.dataset.sure='1';del.textContent='再按一次確定刪除'}
+      });
+      d.appendChild(del);list.appendChild(d);
+    });
+  }
+
+  function renderStats(){
+    var has=hist.length>0;
+    $('stats-empty').hidden=has;$('stats-body').hidden=!has;$('daily-card').hidden=!has;
+    if(!has)return;
+    var ns=pickWho();renderWho('who-stats',ns);
+    var per=who!=='*';
+    $('stats-all').hidden=per;$('daily-card').hidden=per;$('stats-person').hidden=!per;
+    if(per){
+      var mine=[];
+      hist.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:a.id-b.id}).forEach(function(rec){
+        rec.players.forEach(function(p){if(p.name===who)mine.push({date:rec.date,net:num(p.net)})})});
+      var tot=0,best=0,worst=0,wins=0;
+      mine.forEach(function(x){tot+=x.net;x.cum=tot;if(x.net>best)best=x.net;if(x.net<worst)worst=x.net;if(x.net>0)wins++});
+      $('sp-games').textContent=mine.length;
+      $('sp-rate').textContent=Math.round(wins/mine.length*100)+'%（贏 '+wins+' 場）';
+      setNet('sp-total',tot);setNet('sp-avg',tot/mine.length);setNet('sp-best',best);setNet('sp-worst',worst);
+      var sr=$('sp-rows');sr.textContent='';
+      mine.slice().reverse().forEach(function(x){
+        var tr=el('tr');tr.appendChild(el('td',null,x.date));tr.appendChild(netEl(x.net,'td'));tr.appendChild(netEl(x.cum,'td'));sr.appendChild(tr)});
+      return;
+    }
+    var agg=Object.create(null),order=[],days=Object.create(null);
+    hist.forEach(function(rec){
+      var day=days[rec.date]||(days[rec.date]=Object.create(null));
+      rec.players.forEach(function(p){
+        var net=num(p.net),a=agg[p.name];
+        if(!a){a=agg[p.name]={name:p.name,games:0,total:0,best:0,worst:0};order.push(a)}
+        a.games++;a.total+=net;if(net>a.best)a.best=net;if(net<a.worst)a.worst=net;
+        day[p.name]=(day[p.name]||0)+net;
+      });
+    });
+    order.sort(function(a,b){return b.total-a.total});
+    var dates=Object.keys(days).sort().reverse();
+    $('st-games').textContent=hist.length;$('st-days').textContent=dates.length;
+    var tb=$('stats-rows');tb.textContent='';
+    order.forEach(function(a){
+      var tr=el('tr');tr.appendChild(el('td',null,a.name));tr.appendChild(el('td',null,a.games));
+      tr.appendChild(netEl(a.total,'td'));tr.appendChild(netEl(a.total/a.games,'td'));
+      tr.appendChild(netEl(a.best,'td'));tr.appendChild(netEl(a.worst,'td'));tb.appendChild(tr);
+    });
+    var hd=$('daily-head');hd.textContent='';hd.appendChild(el('th',null,'日期'));
+    order.forEach(function(a){hd.appendChild(el('th',null,a.name))});
+    var db=$('daily-rows');db.textContent='';
+    dates.forEach(function(dt){
+      var tr=el('tr');tr.appendChild(el('td',null,dt));
+      order.forEach(function(a){var v=days[dt][a.name];tr.appendChild(v==null?el('td',null,'—'):netEl(v,'td'))});
+      db.appendChild(tr);
+    });
+  }
+
+  function show(v){
+    ['calc','history','stats'].forEach(function(k){
+      $('view-'+k).hidden=k!==v;$('tab-'+k).setAttribute('aria-selected',k===v?'true':'false')});
+    if(v==='history')renderHist();
+    if(v==='stats')renderStats();
+  }
+  ['calc','history','stats'].forEach(function(k){$('tab-'+k).addEventListener('click',function(){show(k)})});
+
+  $('save-date').value=today();
+  $('save-day').addEventListener('click',function(){
+    var date=$('save-date').value||today();
+    hist.push({id:Date.now(),date:date,cash:state.cash,chips:state.chips,players:lastRows.map(function(r){
+      return {name:r.name,buy:r.buy,end:r.end,net:Math.round(r.net*100)/100}})});
+    var ok=saveHist(),m=$('save-msg'),b=$('save-day');
+    b.disabled=true;b.textContent='已儲存';m.hidden=false;
+    m.textContent=ok?'已存入 '+date+' 的紀錄，可到「歷史紀錄」和「統計」查看。':'這個瀏覽器不允許儲存資料，關掉頁面後紀錄會消失。';
+  });
+
+  $('bk-copy').addEventListener('click',function(){
+    var txt=JSON.stringify(hist),t=$('bk-text'),m=$('bk-msg');m.hidden=false;
+    function fb(){t.hidden=false;t.value=txt;t.focus();t.select();m.textContent='請長按上方文字全選複製，貼到記事本或 LINE 保存。'}
+    try{navigator.clipboard.writeText(txt).then(function(){m.textContent='已複製 '+hist.length+' 筆紀錄，請貼到記事本或 LINE 保存。'},fb)}catch(e){fb()}
+  });
+  $('bk-import').addEventListener('click',function(){
+    var t=$('bk-text'),m=$('bk-msg');m.hidden=false;
+    if(t.hidden||!t.value.trim()){t.hidden=false;t.value='';t.focus();m.textContent='把備份文字貼在上方的框裡，再按一次「匯入備份」。';return}
+    var arr;try{arr=JSON.parse(t.value)}catch(e){}
+    if(!Array.isArray(arr)){m.textContent='這段文字不是有效的備份，請確認有完整複製。';return}
+    var ids=Object.create(null),added=0;hist.forEach(function(r){ids[r.id]=1});
+    arr.forEach(function(r){
+      if(r&&r.id&&typeof r.date==='string'&&Array.isArray(r.players)&&!ids[r.id]){hist.push(r);ids[r.id]=1;added++}});
+    saveHist();renderHist();t.value='';t.hidden=true;
+    m.textContent='已匯入 '+added+' 筆新紀錄'+(added<arr.length?'（其餘已存在或格式不符）':'')+'。';
   });
 
   renderPlayers();calc();
