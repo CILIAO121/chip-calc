@@ -81,6 +81,7 @@ th{color:var(--muted);font-weight:600}
 .p-result{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:10px}
 .p-cash{font-size:14px;color:var(--muted)}
 .p-cash b{font-size:20px;color:var(--ink);margin-left:4px}
+.p-real{flex-basis:100%;font-size:14px;color:var(--muted)}
 .pill{font-size:14px;font-weight:600;border-radius:999px;padding:3px 12px;background:var(--bg);color:var(--muted)}
 .pill.win{background:var(--win-bg);color:var(--win)}
 .pill.lose{background:var(--lose-bg);color:var(--lose)}
@@ -104,6 +105,7 @@ th{color:var(--muted);font-weight:600}
 .sum{display:flex;flex-direction:column;gap:10px}
 .sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sum-grid div{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--muted)}
+.sum-grid .wide{grid-column:1/-1}
 .sum-grid b{display:block;font-size:18px;color:var(--ink)}
 .check{font-size:14px;border-radius:8px;padding:8px 10px;margin:0}
 .check.ok{background:var(--win-bg);color:var(--win)}
@@ -144,7 +146,7 @@ th{color:var(--muted);font-weight:600}
     <label for="save-date">日期<input id="save-date" type="date"></label>
     <button id="save-day" type="button" class="add" disabled>儲存到歷史紀錄</button>
   </div>
-  <p class="empty" id="save-hint">所有玩家填完、籌碼總數對上後才能儲存。</p>
+  <p class="empty" id="save-hint">所有玩家填完、籌碼總數和折扣金額都對上後才能儲存。</p>
   <p class="empty" id="save-msg" hidden></p>
 </section>
 </div>
@@ -167,7 +169,7 @@ th{color:var(--muted);font-weight:600}
     <div class="who" id="who-history" hidden></div>
     <div class="hist" id="hist-list"></div>
     <div class="tbl-wrap" id="hist-person" hidden><table>
-      <thead><tr><th>日期</th><th>買入</th><th>最後籌碼</th><th>輸贏</th></tr></thead>
+      <thead><tr><th>日期</th><th>買入</th><th>最後籌碼</th><th>輸贏</th><th>折扣</th><th>實收</th></tr></thead>
       <tbody id="hist-person-rows"></tbody>
     </table></div>
   </section>
@@ -193,13 +195,14 @@ th{color:var(--muted);font-weight:600}
         <div class="sum-grid">
           <div>場次<b id="sp-games"></b></div>
           <div>勝率<b id="sp-rate"></b></div>
-          <div>總輸贏<b id="sp-total"></b></div>
-          <div>平均每場<b id="sp-avg"></b></div>
-          <div>單場最大贏<b id="sp-best"></b></div>
-          <div>單場最大輸<b id="sp-worst"></b></div>
+          <div>總輸贏（折扣前）<b id="sp-total"></b></div>
+          <div>平均每場實收<b id="sp-avg"></b></div>
+          <div>打折金額（贏時少收）<b id="sp-give"></b></div>
+          <div>被折扣金額（輸時少付）<b id="sp-got"></b></div>
+          <div class="wide">實收金額（折扣後）<b id="sp-real"></b></div>
         </div>
         <div class="tbl-wrap"><table>
-          <thead><tr><th>日期</th><th>當場輸贏</th><th>累計</th></tr></thead>
+          <thead><tr><th>日期</th><th>輸贏</th><th>折扣</th><th>實收</th><th>累計實收</th></tr></thead>
           <tbody id="sp-rows"></tbody>
         </table></div>
       </div>
@@ -209,14 +212,14 @@ th{color:var(--muted);font-weight:600}
           <div>有紀錄的天數<b id="st-days"></b></div>
         </div>
         <div class="tbl-wrap"><table>
-          <thead><tr><th>玩家</th><th>場次</th><th>總輸贏</th><th>平均</th><th>最大贏</th><th>最大輸</th></tr></thead>
+          <thead><tr><th>玩家</th><th>場次</th><th>總輸贏</th><th>打折金額</th><th>被折扣金額</th><th>實收金額</th></tr></thead>
           <tbody id="stats-rows"></tbody>
         </table></div>
       </div>
     </div>
   </section>
   <section class="card sum" id="daily-card" aria-labelledby="daily-h" hidden>
-    <h2 id="daily-h">每日輸贏</h2>
+    <h2 id="daily-h">每日實收</h2>
     <div class="tbl-wrap"><table>
       <thead><tr id="daily-head"></tr></thead>
       <tbody id="daily-rows"></tbody>
@@ -229,7 +232,7 @@ th{color:var(--muted);font-weight:600}
 (function(){
   var KEY='chip-settle-v1';
   var NAMES=['展','達哥','竹','老狗','麥克'];
-  function defaults(cash,startId){return NAMES.map(function(n,i){return {id:startId+i,name:n,buy:cash,end:''}})}
+  function defaults(cash,startId){return NAMES.map(function(n,i){return {id:startId+i,name:n,buy:cash,end:'',disc:''}})}
   var state;
   try{state=JSON.parse(localStorage.getItem(KEY))}catch(e){}
   if(!state||!Array.isArray(state.players)||state.sample)state={cash:300,chips:3000,sample:false,players:defaults(300,1)};
@@ -273,7 +276,15 @@ th{color:var(--muted);font-weight:600}
       var b=document.createElement('b');b.id='p-'+p.id+'-out';c.appendChild(b);
       var pill=document.createElement('span');pill.className='pill';pill.id='p-'+p.id+'-net';
       r.appendChild(c);r.appendChild(pill);
-      card.appendChild(top);card.appendChild(f);card.appendChild(r);list.appendChild(card);
+      var real=document.createElement('span');real.className='p-real';real.id='p-'+p.id+'-real';real.hidden=true;
+      r.appendChild(real);
+      var dl=document.createElement('label');dl.htmlFor='p-'+p.id+'-disc';
+      var dt=document.createElement('span');dt.id='p-'+p.id+'-disclabel';dt.textContent='折扣金額';
+      var di=document.createElement('input');di.id='p-'+p.id+'-disc';di.type='number';di.inputMode='decimal';di.min='0';di.step='any';
+      di.placeholder='沒有折扣就留空';di.value=p.disc===''||p.disc==null?'':p.disc;
+      di.addEventListener('input',function(){p.disc=di.value===''?'':num(di.value);touched();calc()});
+      dl.appendChild(dt);dl.appendChild(di);
+      card.appendChild(top);card.appendChild(f);card.appendChild(dl);card.appendChild(r);list.appendChild(card);
     });
     $('sample-tag').hidden=!state.sample;
   }
@@ -298,10 +309,16 @@ th{color:var(--muted);font-weight:600}
     $('rate-note').textContent=rate>0
       ?'1 籌碼 ＝ '+fmt(rate)+' 現金（1 現金 ＝ '+fmt(state.chips/state.cash)+' 籌碼）'
       :'請輸入大於 0 的現金與籌碼數量。';
-    var tBuy=0,tChips=0,tOut=0,rows=[];
+    var tBuy=0,tChips=0,tOut=0,discW=0,discL=0,rows=[];
     state.players.forEach(function(p,i){
       var buy=num(p.buy),end=num(p.end),out=end*rate,net=out-buy;
-      tBuy+=buy;tChips+=end;tOut+=out;rows.push({name:pname(p,i),buy:buy,end:end,out:out,net:net});
+      var disc=Math.min(Math.abs(Math.round(net*100)/100),Math.max(0,num(p.disc)));
+      var realNet=net>0?net-disc:net<0?net+disc:0;
+      if(net>0)discW+=disc;else if(net<0)discL+=disc;
+      tBuy+=buy;tChips+=end;tOut+=out;rows.push({name:pname(p,i),buy:buy,end:end,out:out,net:net,disc:disc,real:realNet});
+      $('p-'+p.id+'-disclabel').textContent=net>0.004?'打折金額（贏家少收）':net<-0.004?'被折扣金額（輸家少付）':'折扣金額';
+      var re=$('p-'+p.id+'-real');re.hidden=!(disc>0);
+      re.textContent=net>0?'打折 '+fmt(disc)+'，實收 '+fmt(realNet):'被折扣 '+fmt(disc)+'，實付 '+fmt(-realNet);
       $('p-'+p.id+'-out').textContent=fmt(out);
       var pill=$('p-'+p.id+'-net');
       var cents=Math.round(net*100);
@@ -319,7 +336,9 @@ th{color:var(--muted);font-weight:600}
     var check=$('check'),list=$('pay-list'),empty=$('pay-empty');
     list.textContent='';empty.hidden=true;
     var lines=['籌碼結算（'+fmt(state.cash)+' 現金＝'+fmt(state.chips)+' 籌碼）'];
-    rows.forEach(function(r){lines.push(r.name+'：籌碼 '+fmt(r.end)+' → 現金 '+fmt(r.out)+'（'+signed(r.net)+'）')});
+    rows.forEach(function(r){lines.push(r.name+'：籌碼 '+fmt(r.end)+' → 現金 '+fmt(r.out)+'（'+signed(r.net)+'）'+
+      (r.disc>0?(r.net>0?'，打折 '+fmt(r.disc)+'，實收 '+fmt(r.real):'，被折扣 '+fmt(r.disc)+'，實付 '+fmt(-r.real)):''))});
+    var discOk=Math.abs(discW-discL)<0.005;
 
     if(!state.players.length||rate<=0){
       check.className='check bad';
@@ -335,9 +354,13 @@ th{color:var(--muted);font-weight:600}
       check.textContent='籌碼對不上：實際比應有的'+(diff>0?'多 ':'少 ')+fmt(Math.abs(diff))+' 籌碼（相當於 '+fmt(Math.abs(diff*rate))+' 現金）。請檢查買入金額或籌碼數。';
       empty.hidden=false;empty.textContent='籌碼總數對上後，這裡會列出誰該付多少給誰。';
       lines.push('注意：籌碼總數'+(diff>0?'多 ':'少 ')+fmt(Math.abs(diff)));
+    }else if(!discOk){
+      check.className='check bad';
+      check.textContent='折扣對不上：贏家共打折 '+fmt(discW)+'，輸家共被折扣 '+fmt(discL)+'，兩邊要相等。';
+      empty.hidden=false;empty.textContent='折扣金額對上後，這裡會列出誰該付多少給誰。';
     }else{
-      check.className='check ok';check.textContent='籌碼總數正確，帳目平衡。';
-      var pays=settle(rows);
+      check.className='check ok';check.textContent='籌碼總數正確，帳目平衡。'+(discW>0?'本場共打折 '+fmt(discW)+'。':'');
+      var pays=settle(rows.map(function(r){return {name:r.name,net:r.real}}));
       if(!pays.length){empty.hidden=false;empty.textContent='大家都打平，不需要轉帳。'}
       else{lines.push('—— 轉帳 ——')}
       pays.forEach(function(t){
@@ -350,7 +373,7 @@ th{color:var(--muted);font-weight:600}
     }
     lastText=lines.join('\n');
     lastRows=rows;
-    var canSave=state.players.length>0&&rate>0&&balanced&&!state.players.some(function(p){return p.end===''||p.end==null});
+    var canSave=state.players.length>0&&rate>0&&balanced&&discOk&&!state.players.some(function(p){return p.end===''||p.end==null});
     var sb=$('save-day');sb.disabled=!canSave;sb.textContent='儲存到歷史紀錄';
     $('save-hint').hidden=canSave;$('save-msg').hidden=true;
     if(!$('copy-out').hidden)$('copy-out').value=lastText;
@@ -362,7 +385,7 @@ th{color:var(--muted);font-weight:600}
   $('rate-chips').addEventListener('input',function(e){state.chips=num(e.target.value);calc()});
   $('add-player').addEventListener('click',function(){
     touched();
-    var p={id:nextId++,name:'',buy:state.cash,end:''};state.players.push(p);
+    var p={id:nextId++,name:'',buy:state.cash,end:'',disc:''};state.players.push(p);
     renderPlayers();calc();
     var el=$('p-'+p.id+'-name');if(el)el.focus();
   });
@@ -402,6 +425,9 @@ th{color:var(--muted);font-weight:600}
       box.appendChild(b);
     });
   }
+  function discOf(p){return Math.max(0,num(p.disc))}
+  function realOf(p){var n=num(p.net),d=discOf(p);return n>0?n-d:n<0?n+d:0}
+  function discEl(p,tag){var d=discOf(p),n=num(p.net);return el(tag,null,d>0?(n>0?'打折 ':'被折扣 ')+fmt(d):'—')}
   function setNet(id,n){var e=$(id),c=Math.round(n*100);e.className='n'+(c>0?' win':c<0?' lose':'');e.textContent=c===0?'0':signed(n)}
 
   function renderHist(){
@@ -414,7 +440,8 @@ th{color:var(--muted);font-weight:600}
     if(per)sortedHist().forEach(function(rec){rec.players.forEach(function(p){
       if(p.name!==who)return;
       var tr=el('tr');tr.appendChild(el('td',null,rec.date));tr.appendChild(el('td',null,fmt(num(p.buy))));
-      tr.appendChild(el('td',null,fmt(num(p.end))));tr.appendChild(netEl(p.net,'td'));pr.appendChild(tr);
+      tr.appendChild(el('td',null,fmt(num(p.end))));tr.appendChild(netEl(p.net,'td'));
+      tr.appendChild(discEl(p,'td'));tr.appendChild(netEl(realOf(p),'td'));pr.appendChild(tr);
     })});
     sortedHist().forEach(function(rec){
       var d=el('details','hist-item'),s=el('summary');
@@ -425,8 +452,10 @@ th{color:var(--muted);font-weight:600}
       var ul=el('ul','pay');
       rec.players.forEach(function(p){
         var li=el('li');
-        li.appendChild(el('span',null,p.name+'　買入 '+fmt(num(p.buy))+'，籌碼 '+fmt(num(p.end))));
-        li.appendChild(netEl(p.net,'b'));ul.appendChild(li);
+        var d=discOf(p);
+        li.appendChild(el('span',null,p.name+'　買入 '+fmt(num(p.buy))+'，籌碼 '+fmt(num(p.end))+
+          (d>0?'，輸贏 '+signed(num(p.net))+'，'+(num(p.net)>0?'打折 ':'被折扣 ')+fmt(d):'')));
+        li.appendChild(netEl(realOf(p),'b'));ul.appendChild(li);
       });
       d.appendChild(ul);
       d.appendChild(el('p','empty','比例：'+fmt(num(rec.cash))+' 現金＝'+fmt(num(rec.chips))+' 籌碼'));
@@ -449,35 +478,38 @@ th{color:var(--muted);font-weight:600}
     if(per){
       var mine=[];
       hist.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:a.id-b.id}).forEach(function(rec){
-        rec.players.forEach(function(p){if(p.name===who)mine.push({date:rec.date,net:num(p.net)})})});
-      var tot=0,best=0,worst=0,wins=0;
-      mine.forEach(function(x){tot+=x.net;x.cum=tot;if(x.net>best)best=x.net;if(x.net<worst)worst=x.net;if(x.net>0)wins++});
+        rec.players.forEach(function(p){if(p.name===who)mine.push({date:rec.date,p:p,net:num(p.net),disc:discOf(p),real:realOf(p)})})});
+      var tot=0,realTot=0,give=0,got=0,wins=0;
+      mine.forEach(function(x){tot+=x.net;realTot+=x.real;x.cum=realTot;
+        if(x.net>0){wins++;give+=x.disc}else if(x.net<0)got+=x.disc});
       $('sp-games').textContent=mine.length;
       $('sp-rate').textContent=Math.round(wins/mine.length*100)+'%（贏 '+wins+' 場）';
-      setNet('sp-total',tot);setNet('sp-avg',tot/mine.length);setNet('sp-best',best);setNet('sp-worst',worst);
+      setNet('sp-total',tot);setNet('sp-avg',realTot/mine.length);setNet('sp-real',realTot);
+      $('sp-give').textContent=fmt(give);$('sp-got').textContent=fmt(got);
       var sr=$('sp-rows');sr.textContent='';
       mine.slice().reverse().forEach(function(x){
-        var tr=el('tr');tr.appendChild(el('td',null,x.date));tr.appendChild(netEl(x.net,'td'));tr.appendChild(netEl(x.cum,'td'));sr.appendChild(tr)});
+        var tr=el('tr');tr.appendChild(el('td',null,x.date));tr.appendChild(netEl(x.net,'td'));
+        tr.appendChild(discEl(x.p,'td'));tr.appendChild(netEl(x.real,'td'));tr.appendChild(netEl(x.cum,'td'));sr.appendChild(tr)});
       return;
     }
     var agg=Object.create(null),order=[],days=Object.create(null);
     hist.forEach(function(rec){
       var day=days[rec.date]||(days[rec.date]=Object.create(null));
       rec.players.forEach(function(p){
-        var net=num(p.net),a=agg[p.name];
-        if(!a){a=agg[p.name]={name:p.name,games:0,total:0,best:0,worst:0};order.push(a)}
-        a.games++;a.total+=net;if(net>a.best)a.best=net;if(net<a.worst)a.worst=net;
-        day[p.name]=(day[p.name]||0)+net;
+        var net=num(p.net),d=discOf(p),real=realOf(p),a=agg[p.name];
+        if(!a){a=agg[p.name]={name:p.name,games:0,total:0,give:0,got:0,real:0};order.push(a)}
+        a.games++;a.total+=net;a.real+=real;if(net>0)a.give+=d;else if(net<0)a.got+=d;
+        day[p.name]=(day[p.name]||0)+real;
       });
     });
-    order.sort(function(a,b){return b.total-a.total});
+    order.sort(function(a,b){return b.real-a.real});
     var dates=Object.keys(days).sort().reverse();
     $('st-games').textContent=hist.length;$('st-days').textContent=dates.length;
     var tb=$('stats-rows');tb.textContent='';
     order.forEach(function(a){
       var tr=el('tr');tr.appendChild(el('td',null,a.name));tr.appendChild(el('td',null,a.games));
-      tr.appendChild(netEl(a.total,'td'));tr.appendChild(netEl(a.total/a.games,'td'));
-      tr.appendChild(netEl(a.best,'td'));tr.appendChild(netEl(a.worst,'td'));tb.appendChild(tr);
+      tr.appendChild(netEl(a.total,'td'));tr.appendChild(el('td',null,fmt(a.give)));
+      tr.appendChild(el('td',null,fmt(a.got)));tr.appendChild(netEl(a.real,'td'));tb.appendChild(tr);
     });
     var hd=$('daily-head');hd.textContent='';hd.appendChild(el('th',null,'日期'));
     order.forEach(function(a){hd.appendChild(el('th',null,a.name))});
@@ -501,7 +533,7 @@ th{color:var(--muted);font-weight:600}
   $('save-day').addEventListener('click',function(){
     var date=$('save-date').value||today();
     hist.push({id:Date.now(),date:date,cash:state.cash,chips:state.chips,players:lastRows.map(function(r){
-      return {name:r.name,buy:r.buy,end:r.end,net:Math.round(r.net*100)/100}})});
+      return {name:r.name,buy:r.buy,end:r.end,net:Math.round(r.net*100)/100,disc:Math.round(r.disc*100)/100}})});
     var ok=saveHist(),m=$('save-msg'),b=$('save-day');
     b.disabled=true;b.textContent='已儲存';m.hidden=false;
     m.textContent=ok?'已存入 '+date+' 的紀錄，可到「歷史紀錄」和「統計」查看。':'這個瀏覽器不允許儲存資料，關掉頁面後紀錄會消失。';
