@@ -104,6 +104,10 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
   .p-top input{font-weight:600}
   .p-del{padding:8px 12px;color:var(--muted);flex:none}
   .p-result{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:10px}
+  .field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1;min-width:0}
+  .step{display:flex;align-items:center;gap:6px}
+  .step button{width:46px;height:46px;padding:0;font-size:24px;line-height:1;flex:none;font-weight:600}
+  .step output{flex:1;text-align:center;font-size:22px;font-weight:600;color:var(--ink)}
   .p-out{font-size:14px;color:var(--muted)}
   .p-out b{font-size:18px;color:var(--ink);margin-left:4px}
   </style>
@@ -279,6 +283,19 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     i.addEventListener('input',function(){onInput(i.value===''?'':num(i.value));calc()});
     l.appendChild(i);return l;
   }
+  function stepField(labelText,id,get,set,min){
+    var box=el('div','field'),lab=el('span',null,labelText),row=el('div','step');
+    row.setAttribute('role','group');row.setAttribute('aria-label',labelText);
+    var minus=el('button',null,'−'),out=el('output'),plus=el('button',null,'＋');
+    minus.type='button';plus.type='button';minus.id=id+'-minus';plus.id=id+'-plus';out.id=id;
+    minus.setAttribute('aria-label',labelText+'減 1');plus.setAttribute('aria-label',labelText+'加 1');
+    function cur(){return Math.max(min,Math.round(num(get()))||0)}
+    function show(){var v=cur();out.textContent=v;minus.disabled=v<=min}
+    minus.addEventListener('click',function(){set(Math.max(min,cur()-1));show();calc()});
+    plus.addEventListener('click',function(){set(cur()+1);show();calc()});
+    show();row.appendChild(minus);row.appendChild(out);row.appendChild(plus);
+    box.appendChild(lab);box.appendChild(row);return box;
+  }
   function renderPlayers(){
     var list=$('player-list');list.textContent='';
     var mtt=state.mode==='mtt';
@@ -291,17 +308,17 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
       var del=el('button','p-del','刪除');del.type='button';del.setAttribute('aria-label','刪除這位玩家');
       del.addEventListener('click',function(){state.players=state.players.filter(function(x){return x!==p});renderPlayers();calc()});
       top.appendChild(name);top.appendChild(del);
-      var f=el('div','row');
+      var f=el('div','row'),extra=null;
       if(mtt){
-        f.appendChild(numField('買入組數','p-'+p.id+'-entries',p.entries,'1',function(v){p.entries=v}));
+        f.appendChild(stepField('買入組數','p-'+p.id+'-entries',function(){return p.entries},function(v){p.entries=v},1));
+        f.appendChild(stepField('收掉幾人','p-'+p.id+'-kos',function(){return p.kos},function(v){p.kos=v},0));
         var rl=el('label',null,'名次');rl.htmlFor='p-'+p.id+'-rank';
         var sel=el('select');sel.id='p-'+p.id+'-rank';
         [['','沒進錢圈'],['1','第一名'],['2','第二名'],['3','第三名']].forEach(function(o){
           var op=el('option',null,o[1]);op.value=o[0];sel.appendChild(op)});
         sel.value=String(p.rank||'');
         sel.addEventListener('change',function(){p.rank=sel.value;calc()});
-        rl.appendChild(sel);f.appendChild(rl);
-        f.appendChild(numField('收掉幾人','p-'+p.id+'-kos',p.kos,'0',function(v){p.kos=v}));
+        rl.appendChild(sel);extra=rl;
       }else{
         f.appendChild(numField('買入現金（合計）','p-'+p.id+'-buy',p.buy,'',function(v){p.buy=v}));
         f.appendChild(numField('最後籌碼','p-'+p.id+'-end',p.end,'',function(v){p.end=v}));
@@ -310,7 +327,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
       var out=el('span','p-out');out.id='p-'+p.id+'-out';
       var pill=el('span','pill');pill.id='p-'+p.id+'-net';
       r.appendChild(out);r.appendChild(pill);
-      card.appendChild(top);card.appendChild(f);card.appendChild(r);list.appendChild(card);
+      card.appendChild(top);card.appendChild(f);if(extra)card.appendChild(extra);card.appendChild(r);list.appendChild(card);
     });
   }
   function setOut(p,label,value){
