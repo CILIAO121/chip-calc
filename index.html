@@ -212,7 +212,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     </div>
   </section>
   <section class="card sum" id="daily-card" aria-labelledby="daily-h" hidden>
-    <h2 id="daily-h">每日輸贏（折扣前）</h2>
+    <h2 id="daily-h">每日實收</h2>
     <div class="tbl-wrap"><table>
       <thead><tr id="daily-head"></tr></thead>
       <tbody id="daily-rows"></tbody>
@@ -741,6 +741,11 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
   }
   function tile(box,label,value,cls){var d=el('div',cls||null,label);var b=el('b',null,value);d.appendChild(b);box.appendChild(d);return b}
   function netTile(box,label,n,cls){var b=tile(box,label,cents(n)===0?'0':signed(n),cls);b.className='n'+netCls(n)}
+  function perDay(a){
+    var m=Object.create(null),list=[];
+    a.events.forEach(function(e){var d=m[e.date];if(!d){d=m[e.date]={date:e.date,net:0,disc:0};list.push(d)}if(e.k)d.disc+=e.amt;else d.net+=e.amt});
+    return {map:m,list:list};
+  }
   function renderMonthly(){
     var hd=$('monthly-head'),body=$('monthly-rows');hd.textContent='';body.textContent='';
     var all=buildStats(hist,settles).order;
@@ -783,10 +788,11 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
       tile(box,'被折扣金額（輸時少付）',fmt(a.got));
       netTile(box,'實收金額（折扣後）',a.real,'wide');
       if(openN)tile(box,'未結帳',openN+' 場還沒結帳，折扣尚未計入','wide');
-      heads(['日期','項目','金額','累計實收']);
-      a.events.slice().reverse().forEach(function(x){
-        var tr=el('tr');tr.appendChild(el('td',null,x.date));tr.appendChild(el('td',null,x.label));
-        tr.appendChild(netEl(x.amt,'td'));tr.appendChild(netEl(x.cum,'td'));rowsEl.appendChild(tr);
+      heads(['日期','當日輸贏','折扣','當日實收']);
+      perDay(a).list.slice().reverse().forEach(function(x){
+        var tr=el('tr');tr.appendChild(el('td',null,x.date));tr.appendChild(netEl(x.net,'td'));
+        tr.appendChild(el('td',null,cents(x.disc)===0?'—':(x.disc<0?'打折 ':'被折扣 ')+fmt(Math.abs(x.disc))));
+        tr.appendChild(netEl(x.net+x.disc,'td'));rowsEl.appendChild(tr);
       });
       return;
     }
@@ -803,7 +809,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     var db=$('daily-rows');db.textContent='';
     st.dates.slice().reverse().forEach(function(dt){
       var tr=el('tr');tr.appendChild(el('td',null,dt));
-      st.order.forEach(function(a){var v=st.byDate[dt][a.name];tr.appendChild(v==null?el('td',null,'—'):netEl(v,'td'))});
+      st.order.forEach(function(a){var x=(a.dayMap||(a.dayMap=perDay(a).map))[dt];tr.appendChild(x?netEl(x.net+x.disc,'td'):el('td',null,'—'))});
       db.appendChild(tr);
     });
   }
