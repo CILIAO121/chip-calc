@@ -712,7 +712,8 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
   }
 
   /* ---------- 統計 ---------- */
-  function buildStats(recs,sets){
+  function buildStats(recs,sets,keep){
+    keep=keep||function(){return true};
     var byDate=Object.create(null),P=Object.create(null),order=[];
     function get(n){var a=P[n];
       if(!a){a=P[n]={name:n,games:0,cash:0,mtt:0,wins:0,total:0,give:0,got:0,real:0,first:0,itm:0,kos:0,events:[]};order.push(a)}return a}
@@ -726,11 +727,29 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     });
     var dates=Object.keys(byDate).sort();
     dates.forEach(function(dt){for(var name in byDate[dt])P[name].events.push({date:dt,k:0,label:'當日輸贏',amt:byDate[dt][name]})});
-    sets.forEach(function(s){settleRows(gamesOf(s),s.disc||{}).rows.forEach(function(r){
-      if(!(r.disc>0))return;var a=get(r.name);
-      if(r.raw>0){a.give+=r.disc;a.events.push({date:s.to,k:1,label:'結帳打折',amt:-r.disc})}
-      else{a.got+=r.disc;a.events.push({date:s.to,k:1,label:'結帳被折扣',amt:r.disc})}
-    })});
+    /* 結帳折扣依每天輸贏的比例分攤回各天：贏家只分到贏的日子，輸家只分到輸的日子 */
+    sets.forEach(function(s){
+      var games=gamesOf(s);
+      settleRows(games,s.disc||{}).rows.forEach(function(r){
+        if(!(r.disc>0))return;
+        var sign=r.raw>0?1:-1,dayNet=Object.create(null),ds=[];
+        games.forEach(function(g){g.players.forEach(function(p){
+          if(p.name!==r.name)return;
+          if(!(g.date in dayNet)){dayNet[g.date]=0;ds.push(g.date)}
+          dayNet[g.date]+=num(p.net);
+        })});
+        ds=ds.filter(function(d){return dayNet[d]*sign>0});
+        var S=0,left=r.disc;ds.forEach(function(d){S+=Math.abs(dayNet[d])});
+        ds.forEach(function(d,i){
+          var share=i===ds.length-1?left:Math.min(left,Math.round(r.disc*Math.abs(dayNet[d])/S));
+          left-=share;
+          if(!(share>0)||!keep(d))return;
+          var a=get(r.name);
+          if(sign>0)a.give+=share;else a.got+=share;
+          a.events.push({date:d,k:1,amt:-sign*share});
+        });
+      });
+    });
     order.forEach(function(a){
       a.real=a.total-a.give+a.got;
       a.events.sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:x.k-y.k});
@@ -752,7 +771,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     var cols=who==='*'?all.map(function(a){return a.name}):['場次','總輸贏','打折金額','被折扣金額','實收金額'];
     hd.appendChild(el('th',null,'月份'));cols.forEach(function(c){hd.appendChild(el('th',null,c))});
     months().forEach(function(m){
-      var st=buildStats(hist.filter(function(r){return ym(r.date)===m}),settles.filter(function(s){return ym(s.to)===m})),tr=el('tr');
+      var st=buildStats(hist.filter(function(r){return ym(r.date)===m}),settles,function(d){return ym(d)===m}),tr=el('tr');
       tr.appendChild(el('td',null,m));
       if(who==='*')cols.forEach(function(n){var a=st.P[n];tr.appendChild(a?netEl(a.real,'td'):el('td',null,'—'))});
       else{
@@ -769,8 +788,8 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     if(!has)return;
     var ns=pickWho();renderWho('who-stats',ns);
     renderMonth('month-stats');renderMonthly();
-    var recs=hist.filter(inMonth),sets=settles.filter(function(s){return month==='*'||ym(s.to)===month});
-    var st=buildStats(recs,sets),box=$('stats-tiles'),head=$('stats-head'),rowsEl=$('stats-rows');
+    var recs=hist.filter(inMonth);
+    var st=buildStats(recs,settles,function(d){return month==='*'||ym(d)===month}),box=$('stats-tiles'),head=$('stats-head'),rowsEl=$('stats-rows');
     box.textContent='';head.textContent='';rowsEl.textContent='';
     function heads(arr){arr.forEach(function(t){head.appendChild(el('th',null,t))})}
     var sid=settledIds(),openN=recs.filter(function(r){return !sid[r.id]&&(who==='*'||r.players.some(function(p){return p.name===who}))}).length;
