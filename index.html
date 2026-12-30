@@ -62,7 +62,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
 <body>
 <main>
 
-<header><h1>籌碼結算計算機</h1></header>
+<header><h1>籌碼結算計算機</h1><p class="note" id="cloud-status" hidden></p></header>
 
 <nav class="seg" role="tablist" aria-label="頁面">
   <button type="button" role="tab" id="tab-calc" aria-selected="true">記分</button>
@@ -185,9 +185,21 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     </table></div>
   </section>
   <div class="stack" id="hist-days"></div>
+  <section class="card sum" aria-labelledby="cloud-h">
+    <h2 id="cloud-h">雲端同步</h2>
+    <p class="note" id="cloud-info"></p>
+    <label for="cloud-url" id="cloud-url-wrap">Google 試算表的網路應用程式網址
+      <input id="cloud-url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" style="font-size:14px">
+    </label>
+    <div class="row">
+      <button id="cloud-link" type="button" class="primary" style="flex:1">連線並上傳現有紀錄</button>
+      <button id="cloud-sync" type="button" style="flex:1" hidden>立即同步</button>
+      <button id="cloud-off" type="button" style="flex:1" hidden>中斷連線</button>
+    </div>
+  </section>
   <section class="card sum" aria-labelledby="bk-h">
     <h2 id="bk-h">備份</h2>
-    <p class="note">紀錄只存在這支手機的這個瀏覽器裡，清除瀏覽器資料就會消失。建議定期複製備份；換手機時用「匯入備份」搬過去。</p>
+    <p class="note">沒有連上雲端時，紀錄只存在這支手機的這個瀏覽器裡，清除瀏覽器資料就會消失。可以複製備份文字保存，或用「匯入備份」搬到另一支手機。</p>
     <div class="row">
       <button id="bk-copy" type="button" style="flex:1">複製備份文字</button>
       <button id="bk-import" type="button" style="flex:1">匯入備份</button>
@@ -493,10 +505,87 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
   $('save-day').addEventListener('click',function(){
     if(!lastRec)return;
     var date=$('save-date').value||today(),rec=JSON.parse(JSON.stringify(lastRec));
-    rec.id=Date.now();rec.date=date;hist.push(rec);
+    rec.id=Date.now();rec.date=date;hist.push(rec);pushOp({action:'addGame',rec:rec});
     var ok=saveHist(),m=$('save-msg'),b=$('save-day');
     b.disabled=true;b.textContent='已儲存';$('save-hint').hidden=true;m.hidden=false;
     m.textContent=ok?'已存入 '+date+'，並加到未結帳。要付錢時到「結帳」分頁；下一場請按「重新開局」。':'這個瀏覽器不允許儲存資料，關掉頁面後紀錄會消失。';
+  });
+
+  /* ---------- 雲端同步（Google 試算表） ---------- */
+  var CLOUD_URL='https://script.google.com/macros/s/AKfycbyuD4JzYyaTn_t4vN3Q_9fTo3cNI1DyRljxxruKo3HmoqgLdDkqm-p__h_9F7tH4_OXFQ/exec';   /* 填入網路應用程式網址後，所有打開這個頁面的人都會自動同步 */
+  var CKEY='chip-settle-cloud-v1';
+  var cloud=load(CKEY);if(!cloud||typeof cloud!=='object')cloud={};
+  if(!Array.isArray(cloud.queue))cloud.queue=[];
+  if(CLOUD_URL&&cloud.url!==CLOUD_URL)cloud={url:CLOUD_URL,linked:false,queue:[]};
+  var syncing=false,syncAgain=false,cloudMsg='';
+  function cloudOn(){return !!cloud.url}
+  function setStatus(t){cloudMsg=t;var s=$('cloud-status');s.hidden=!cloudOn();s.textContent='雲端：'+t;renderCloud()}
+  function renderCloud(){
+    var on=cloudOn(),baked=!!CLOUD_URL;
+    $('cloud-info').textContent=on?(cloudMsg||'已設定雲端同步。')+(cloud.queue.length?'（還有 '+cloud.queue.length+' 筆變更等待上傳）':'')
+      :'尚未連線，紀錄只存在這支手機。連線後，這支手機現有的紀錄會自動上傳，所有連到同一個試算表的手機會看到同一份紀錄。';
+    $('cloud-url-wrap').hidden=on;$('cloud-link').hidden=on;
+    $('cloud-sync').hidden=!on;$('cloud-off').hidden=!on||baked;
+  }
+  function applyLocal(op){
+    var id=String(op.action.indexOf('add')===0?op.rec.id:op.id);
+    if(op.action==='addGame'){if(!hist.some(function(r){return String(r.id)===id}))hist.push(op.rec)}
+    else if(op.action==='delGame')hist=hist.filter(function(r){return String(r.id)!==id});
+    else if(op.action==='addSettle'){if(!settles.some(function(s){return String(s.id)===id}))settles.push(op.rec)}
+    else if(op.action==='delSettle')settles=settles.filter(function(s){return String(s.id)!==id});
+  }
+  function pushOp(op){
+    if(!cloudOn()||(!cloud.linked&&!syncing))return;
+    cloud.queue.push(op);store(CKEY,cloud);sync();
+  }
+  function cloudPushAll(){
+    if(!cloudOn()||!cloud.linked)return;
+    hist.forEach(function(r){cloud.queue.push({action:'addGame',rec:r})});
+    settles.forEach(function(s){cloud.queue.push({action:'addSettle',rec:s})});
+    store(CKEY,cloud);sync();
+  }
+  function refreshViews(){
+    var ae=document.activeElement,typing=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);
+    function free(id){return !$(id).hidden&&!(typing&&$(id).contains(ae))}
+    if(free('view-settle'))renderSettle();
+    if(free('view-history'))renderHist();
+    if(!$('view-stats').hidden)renderStats();
+  }
+  function sync(){
+    if(!cloudOn())return;
+    if(syncing){syncAgain=true;return}
+    syncing=true;setStatus('同步中…');
+    var first=!cloud.linked,sent=cloud.queue.length,ops=cloud.queue.slice();
+    if(first)ops=hist.map(function(r){return {action:'addGame',rec:r}})
+      .concat(settles.map(function(s){return {action:'addSettle',rec:s}})).concat(ops);
+    var req;
+    try{req=ops.length?fetch(cloud.url,{method:'POST',body:JSON.stringify({ops:ops})}):fetch(cloud.url)}
+    catch(e){req=Promise.reject(e)}
+    req.then(function(r){return r.json()}).then(function(data){
+      if(!data||!data.ok||!Array.isArray(data.hist))throw new Error(data&&data.error?data.error:'回傳格式不對');
+      var before=JSON.stringify([hist,settles]);
+      cloud.queue.splice(0,sent);cloud.linked=true;
+      hist=data.hist.filter(function(r){return r&&Array.isArray(r.players)});
+      settles=(Array.isArray(data.settles)?data.settles:[]).filter(function(s){return s&&Array.isArray(s.gameIds)});
+      cloud.queue.forEach(applyLocal);
+      saveHist();saveSettles();store(CKEY,cloud);
+      var d=new Date();
+      setStatus('已同步（'+pad(d.getHours())+':'+pad(d.getMinutes())+'），共 '+hist.length+' 場');
+      if(JSON.stringify([hist,settles])!==before)refreshViews();
+    }).catch(function(){
+      setStatus(first?'連不上。請確認網址正確，部署時「誰可以存取」選了「所有人」。如果你是在 Claude 裡開這個頁面，這裡連不到外部，請改用 GitHub 上的網址。'
+        :'暫時連不上，變更已先存在這支手機，之後會自動補傳。');
+    }).then(function(){syncing=false;if(syncAgain){syncAgain=false;sync()}});
+  }
+  $('cloud-link').addEventListener('click',function(){
+    var u=$('cloud-url').value.trim();
+    if(u.indexOf('https://script.google.com/')!==0||!/\/exec$/.test(u)){
+      $('cloud-info').textContent='網址要以 https://script.google.com/ 開頭、以 /exec 結尾。';return}
+    cloud={url:u,linked:false,queue:[]};store(CKEY,cloud);sync();
+  });
+  $('cloud-sync').addEventListener('click',function(){sync()});
+  $('cloud-off').addEventListener('click',function(){
+    cloud={queue:[]};store(CKEY,cloud);$('cloud-status').hidden=true;cloudMsg='';renderCloud();
   });
 
   /* ---------- 共用計算 ---------- */
@@ -525,7 +614,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
   }
 
   /* ---------- 結帳 ---------- */
-  var cutoff=null,blockSeq=0;
+  var cutoff=null,cutoffAuto=true,blockSeq=0;
   function settleBlock(title,recs,disc,editable,onChange){
     var s=sumNets(recs),api={ok:false,text:'',onUpd:null},seq=++blockSeq;
     var wrap=el('div','sum'),tw=el('div','tbl-wrap'),tb=el('table'),th=el('thead'),hr=el('tr'),body=el('tbody'),cells=Object.create(null);
@@ -590,11 +679,11 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     $('settle-none').hidden=open.length>0;box.hidden=!open.length;
     if(open.length){
       var dates=[];open.forEach(function(r){if(dates.indexOf(r.date)<0)dates.push(r.date)});dates.reverse();
-      if(dates.indexOf(cutoff)<0)cutoff=dates[0];
+      if(cutoffAuto||dates.indexOf(cutoff)<0)cutoff=dates[0];
       var lab=el('label',null,'結帳到哪一天');lab.htmlFor='settle-cutoff';
       var sel=el('select');sel.id='settle-cutoff';
       dates.forEach(function(d){var op=el('option',null,d);op.value=d;sel.appendChild(op)});
-      sel.value=cutoff;sel.addEventListener('change',function(){cutoff=sel.value;renderSettle()});
+      sel.value=cutoff;sel.addEventListener('change',function(){cutoff=sel.value;cutoffAuto=cutoff===dates[0];renderSettle()});
       lab.appendChild(sel);box.appendChild(lab);
       var recs=open.filter(function(r){return r.date<=cutoff}),from=recs[0].date,rest=open.length-recs.length;
       var title=range(from,cutoff)+' 結帳（'+recs.length+' 場）';
@@ -606,7 +695,8 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
       go.addEventListener('click',function(){
         if(!api.ok)return;
         var disc={};api.rows.forEach(function(r){if(r.disc>0)disc[r.name]=r.disc});
-        settles.push({id:Date.now(),from:from,to:cutoff,disc:disc,gameIds:recs.map(function(r){return r.id})});
+        var ns={id:Date.now(),from:from,to:cutoff,disc:disc,gameIds:recs.map(function(r){return r.id})};
+        settles.push(ns);pushOp({action:'addSettle',rec:ns});
         draft={};store(FKEY,draft);saveSettles();renderSettle();
       });
       var row=el('div','row');cr[0].style.flex='1';go.style.flex='1';row.appendChild(cr[0]);row.appendChild(go);
@@ -625,7 +715,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
       var undo=el('button','danger','取消結帳');undo.type='button';
       undo.addEventListener('click',function(){
         if(!undo.dataset.sure){undo.dataset.sure='1';undo.textContent='再按一次確定取消（場次會回到未結帳）';return}
-        settles=settles.filter(function(y){return y!==s});saveSettles();
+        settles=settles.filter(function(y){return y!==s});saveSettles();pushOp({action:'delSettle',id:s.id});
         Object.keys(s.disc||{}).forEach(function(n){if(!(num(draft[n])>0))draft[n]=s.disc[n]});store(FKEY,draft);renderSettle();
       });
       inner.appendChild(undo);d.appendChild(inner);cl.appendChild(d);
@@ -676,7 +766,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     var del=el('button','danger','刪除這一場');del.type='button';
     del.addEventListener('click',function(){
       if(!del.dataset.sure){del.dataset.sure='1';del.textContent='再按一次確定刪除';return}
-      hist=hist.filter(function(x){return x!==rec});saveHist();renderHist();
+      hist=hist.filter(function(x){return x!==rec});saveHist();pushOp({action:'delGame',id:rec.id});renderHist();
     });
     d.appendChild(del);return d;
   }
@@ -838,7 +928,8 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
   var VIEWS=['calc','settle','history','stats'];
   function show(v){
     VIEWS.forEach(function(k){$('view-'+k).hidden=k!==v;$('tab-'+k).setAttribute('aria-selected',k===v?'true':'false')});
-    if(v==='settle'){cutoff=null;renderSettle()}
+    if(v!=='calc')sync();
+    if(v==='settle'){cutoffAuto=true;renderSettle()}
     if(v==='history')renderHist();
     if(v==='stats')renderStats();
   }
@@ -867,11 +958,11 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
         settles.push(ns);g.forEach(function(id){sid[id]=ns});
       });
     }
-    saveHist();saveSettles();migrate(obj.days);renderHist();t.value='';t.hidden=true;
+    saveHist();saveSettles();migrate(obj.days);cloudPushAll();renderHist();t.value='';t.hidden=true;
     m.textContent='已匯入 '+added+' 場新紀錄'+(added<arr.length?'（其餘已存在或格式不符）':'')+'。';
   });
 
-  renderPlayers();calc();
+  renderPlayers();calc();renderCloud();sync();
 })();
 </script>
 </body>
