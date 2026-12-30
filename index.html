@@ -768,7 +768,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
   function renderMonthly(){
     var hd=$('monthly-head'),body=$('monthly-rows');hd.textContent='';body.textContent='';
     var all=buildStats(hist,settles).order;
-    var cols=who==='*'?all.map(function(a){return a.name}):['場次','總輸贏','打折金額','被折扣金額','實收金額'];
+    var cols=who==='*'?all.map(function(a){return a.name}):['場次','總輸贏','打折金額','被折扣金額','折扣淨額','實收金額'];
     hd.appendChild(el('th',null,'月份'));cols.forEach(function(c){hd.appendChild(el('th',null,c))});
     months().forEach(function(m){
       var st=buildStats(hist.filter(function(r){return ym(r.date)===m}),settles,function(d){return ym(d)===m}),tr=el('tr');
@@ -777,7 +777,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
       else{
         var a=st.P[who];if(!a)return;
         tr.appendChild(el('td',null,a.games));tr.appendChild(netEl(a.total,'td'));
-        tr.appendChild(el('td',null,fmt(a.give)));tr.appendChild(el('td',null,fmt(a.got)));tr.appendChild(netEl(a.real,'td'));
+        tr.appendChild(el('td',null,fmt(a.give)));tr.appendChild(el('td',null,fmt(a.got)));tr.appendChild(netEl(a.got-a.give,'td'));tr.appendChild(netEl(a.real,'td'));
       }
       body.appendChild(tr);
     });
@@ -805,6 +805,7 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
       netTile(box,'總輸贏（折扣前）',a.total,'wide');
       tile(box,'打折金額（贏時少收）',fmt(a.give));
       tile(box,'被折扣金額（輸時少付）',fmt(a.got));
+      netTile(box,'折扣淨額（被折扣 − 打折）',a.got-a.give,'wide');
       netTile(box,'實收金額（折扣後）',a.real,'wide');
       if(openN)tile(box,'未結帳',openN+' 場還沒結帳，折扣尚未計入','wide');
       heads(['日期','當日輸贏','折扣','當日實收']);
@@ -817,11 +818,11 @@ td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
     }
     tile(box,'總場次',recs.length+' 場');tile(box,'有紀錄的天數',st.dates.length+' 天');
     if(openN)tile(box,'未結帳',openN+' 場還沒結帳，折扣尚未計入','wide');
-    heads(['玩家','場次','總輸贏','打折金額','被折扣金額','實收金額']);
+    heads(['玩家','場次','總輸贏','打折金額','被折扣金額','折扣淨額','實收金額']);
     st.order.forEach(function(a){
       var tr=el('tr');tr.appendChild(el('td',null,a.name));tr.appendChild(el('td',null,a.games));
       tr.appendChild(netEl(a.total,'td'));tr.appendChild(el('td',null,fmt(a.give)));
-      tr.appendChild(el('td',null,fmt(a.got)));tr.appendChild(netEl(a.real,'td'));rowsEl.appendChild(tr);
+      tr.appendChild(el('td',null,fmt(a.got)));tr.appendChild(netEl(a.got-a.give,'td'));tr.appendChild(netEl(a.real,'td'));rowsEl.appendChild(tr);
     });
     var hd=$('daily-head');hd.textContent='';hd.appendChild(el('th',null,'日期'));
     st.order.forEach(function(a){hd.appendChild(el('th',null,a.name))});
